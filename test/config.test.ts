@@ -38,8 +38,14 @@ describe("parseConfig", () => {
   });
 
   it("excludes session-recording extensions by default", () => {
-    expect(DEFAULT_CONFIG.excludedExtensions).toEqual(["pi-experiencev2"]);
-    expect(parseConfig({}).excludedExtensions).toEqual(["pi-experiencev2"]);
+    expect(DEFAULT_CONFIG.excludedExtensions).toEqual([
+      "pi-experiencev2",
+      "@cortexkit/pi-magic-context",
+    ]);
+    expect(parseConfig({}).excludedExtensions).toEqual([
+      "pi-experiencev2",
+      "@cortexkit/pi-magic-context",
+    ]);
   });
 
   it("lets an empty excluded_extensions survive a write/read round trip", () => {

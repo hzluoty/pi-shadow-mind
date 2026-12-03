@@ -14,11 +14,15 @@ import {
 } from "./validation.js";
 
 /**
- * Extensions that record or archive whole sessions turn every Shadow run into a
- * separate user-facing record, so they are excluded by default. Set
- * `excluded_extensions` to `[]` to load everything the main session loads.
+ * Extensions that record, archive, or wrap whole user sessions turn every
+ * Shadow run into one more user-facing session, so known session-scoped
+ * recorders/context archivers are excluded by default. Set `excluded_extensions`
+ * to `[]` to load everything the main session loads.
  */
-const DEFAULT_EXCLUDED_EXTENSIONS = ["pi-experiencev2"];
+const DEFAULT_EXCLUDED_EXTENSIONS = [
+  "pi-experiencev2",
+  "@cortexkit/pi-magic-context",
+];
 
 export const DEFAULT_CONFIG: ShadowConfig = {
   heartbeatProbability: 1 / 3,

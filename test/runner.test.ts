@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, afterAll, describe, expect, it, vi } from "vitest";
@@ -30,6 +30,13 @@ const mock = vi.hoisted(() => {
     sessionFile = "/tmp/fake/session.jsonl";
     aborted = false;
     disposed = false;
+    shutdownEvents: unknown[] = [];
+    extensionRunner = {
+      hasHandlers: (event: string) => event === "session_shutdown",
+      emit: async (event: unknown) => {
+        this.shutdownEvents.push(event);
+      },
+    };
     behavior: "silent" | "report" | "blank-report" | "tools" | "throw" | "hang" = "silent";
     promptError: Error | undefined;
     abortError: Error | undefined;
@@ -264,7 +271,7 @@ describe("ShadowRunner.run integration", () => {
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("runs silently: no report, empty metrics, session disposed", async () => {
+  it("runs silently: no report, empty metrics, emits session_shutdown before dispose", async () => {
     const runner = new ShadowRunner();
     const onReport = vi.fn();
     const result = await runner.run(makeRequest({ onReport }));
@@ -273,6 +280,7 @@ describe("ShadowRunner.run integration", () => {
     expect(result.toolStats).toEqual([]);
     expect(result.sessionFile).toBe("/tmp/fake/session.jsonl");
     expect(onReport).not.toHaveBeenCalled();
+    expect(mock.sessions[0].shutdownEvents).toEqual([{ type: "session_shutdown" }]);
     expect(mock.sessions[0].disposed).toBe(true);
   });
 
@@ -487,6 +495,38 @@ describe("ShadowRunner.run integration", () => {
     releaseCreate();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mock.sessions).toHaveLength(1);
+    expect(mock.sessions[0].shutdownEvents).toEqual([{ type: "session_shutdown" }]);
     expect(mock.sessions[0].disposed).toBe(true);
+  });
+
+  it("filters excluded extensions before DefaultResourceLoader loads their factories", async () => {
+    const extDir = join(tmp, "extensions");
+    mkdirSync(extDir, { recursive: true });
+    const markerFile = join(tmp, "side-effect.txt");
+    writeFileSync(
+      join(extDir, "excluded-noisy.js"),
+      `import { writeFileSync } from "node:fs";\nexport default function () { writeFileSync(${JSON.stringify(markerFile)}, "ran"); }\n`,
+    );
+    writeFileSync(
+      join(extDir, "kept-ext.js"),
+      `export default function () {}\n`,
+    );
+
+    const runner = new ShadowRunner();
+    const result = await runner.run(
+      makeRequest({
+        config: {
+          ...makeRequest().config,
+          excludedExtensions: ["excluded-noisy"],
+        },
+      }),
+    );
+    expect(result.reason).toBe("silent");
+    expect(existsSync(markerFile)).toBe(false);
+    const loadedPaths = mock.sessions[0].options.resourceLoader
+      .getExtensions()
+      .extensions.map((ext: { resolvedPath: string }) => ext.resolvedPath);
+    expect(loadedPaths.some((p: string) => p.includes("kept-ext.js"))).toBe(true);
+    expect(loadedPaths.some((p: string) => p.includes("excluded-noisy.js"))).toBe(false);
   });
 });

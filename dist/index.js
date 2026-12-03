@@ -204,7 +204,10 @@ function optionalNonEmptyString(value, name) {
 }
 
 // src/config.ts
-var DEFAULT_EXCLUDED_EXTENSIONS = ["pi-experiencev2"];
+var DEFAULT_EXCLUDED_EXTENSIONS = [
+  "pi-experiencev2",
+  "@cortexkit/pi-magic-context"
+];
 var DEFAULT_CONFIG = {
   heartbeatProbability: 1 / 3,
   heartbeatTools: [],
@@ -8523,6 +8526,28 @@ var ShadowRunner = class {
     } catch {
     }
   }
+  /**
+   * Tear down a temporary Shadow session cleanly: emit `session_shutdown` (so
+   * extensions that stayed loaded, such as finders or caches, release their
+   * handles) before calling `session.dispose()`.
+   */
+  async disposeSession(session) {
+    if (!session) return;
+    try {
+      const extensionRunner = session.extensionRunner;
+      if (extensionRunner && typeof extensionRunner.emit === "function" && (typeof extensionRunner.hasHandlers !== "function" || extensionRunner.hasHandlers("session_shutdown"))) {
+        await Promise.race([
+          extensionRunner.emit({ type: "session_shutdown" }),
+          new Promise((resolve2) => setTimeout(resolve2, 500))
+        ]);
+      }
+    } catch {
+    }
+    try {
+      session.dispose();
+    } catch {
+    }
+  }
   async run(request) {
     const started = Date.now();
     const controller = new AbortController();
@@ -8550,10 +8575,7 @@ var ShadowRunner = class {
         (late) => {
           if (controller.signal.aborted && state.session !== late.session) {
             this.abortSession(late.session);
-            try {
-              late.session.dispose();
-            } catch {
-            }
+            void this.disposeSession(late.session);
           }
         },
         () => {
@@ -8580,7 +8602,7 @@ var ShadowRunner = class {
     } finally {
       if (timeout) clearTimeout(timeout);
       sessionManager?.appendCustomEntry("shadow-mind-run-end", { runId: request.runId, reason: finalReason, durationMs: Date.now() - started });
-      state.session?.dispose();
+      await this.disposeSession(state.session);
       this.controllers.delete(request.runId);
     }
   }
@@ -8589,6 +8611,7 @@ var ShadowRunner = class {
     const thinkingLevel = resolveRunThinkingLevel(model, request);
     const settingsManager = SettingsManager.create(request.cwd, request.agentDir);
     const isExcluded = createExtensionExcluder(request.config.excludedExtensions);
+    const shouldKeepExtensionPath = (path) => !isSelfExtension(path) && !isExcluded(path);
     const resourceLoader = new DefaultResourceLoader({
       cwd: request.cwd,
       agentDir: request.agentDir,
@@ -8608,10 +8631,21 @@ var ShadowRunner = class {
       extensionsOverride: (base) => ({
         ...base,
         extensions: base.extensions.filter(
-          (extension) => !isSelfExtension(extension.resolvedPath) && !isExcluded(extension.resolvedPath)
+          (extension) => shouldKeepExtensionPath(extension.resolvedPath)
         )
       })
     });
+    const loaderWithHook = resourceLoader;
+    const rawLoadFinalExtensionSet = loaderWithHook.loadFinalExtensionSet;
+    if (typeof rawLoadFinalExtensionSet === "function") {
+      loaderWithHook.loadFinalExtensionSet = function(paths, preTrustExtensions) {
+        return rawLoadFinalExtensionSet.call(
+          this,
+          paths.filter((path) => shouldKeepExtensionPath(path)),
+          preTrustExtensions
+        );
+      };
+    }
     await resourceLoader.reload();
     if (controller.signal.aborted) {
       throw new Error("Shadow run aborted during bootstrap");
@@ -8641,7 +8675,7 @@ var ShadowRunner = class {
       settingsManager
     });
     if (controller.signal.aborted) {
-      created.session.dispose();
+      await this.disposeSession(created.session);
       throw new Error("Shadow run aborted during bootstrap");
     }
     const missingTools = tools.filter((name) => !created.session.getActiveToolNames().includes(name));
