@@ -92,35 +92,51 @@ export function createExtensionExcluder(entries: readonly string[]): (resolvedPa
 }
 
 /**
- * Nearest `package.json` with a name at or above `directory`. The search stays
- * inside the package: it never crosses a `node_modules` directory or the home
- * directory, and gives up after a few levels.
+ * Nearest `package.json` with a name at or above `directory`, preferring an
+ * enclosing Pi package manifest (`"pi"` field) when a subdirectory only holds a
+ * private helper `package.json` (e.g. `pi-extension/package.json` under a Pi
+ * package root). The search stays inside the package: it never crosses a
+ * `node_modules` directory or the home directory, and gives up after a few
+ * levels.
  */
 function findPackage(directory: string): { name: string; directory: string } | undefined {
   if (packageNameCache.has(directory)) return packageNameCache.get(directory);
   const home = canonicalPath(homedir());
   let current = directory;
+  let nearest: { name: string; directory: string } | undefined;
   let found: { name: string; directory: string } | undefined;
   for (let depth = 0; depth < PACKAGE_LOOKUP_DEPTH; depth += 1) {
     if (basename(current) === "node_modules" || normalizeCase(current) === home) break;
-    const name = readPackageName(current);
-    if (name) {
-      found = { name, directory: current };
-      break;
+    const manifest = readPackageManifest(current);
+    if (manifest) {
+      if (!nearest) nearest = { name: manifest.name, directory: current };
+      if (manifest.hasPiField || !manifest.isPrivate) {
+        found = { name: manifest.name, directory: current };
+        break;
+      }
     }
     const parent = dirname(current);
     if (parent === current) break;
     current = parent;
   }
-  packageNameCache.set(directory, found);
-  return found;
+  const result = found ?? nearest;
+  packageNameCache.set(directory, result);
+  return result;
 }
 
-function readPackageName(directory: string): string | undefined {
+function readPackageManifest(
+  directory: string,
+): { name: string; hasPiField: boolean; isPrivate: boolean } | undefined {
   try {
     const parsed: unknown = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
-    const name = (parsed as { name?: unknown }).name;
-    return typeof name === "string" && name.trim() ? name.trim() : undefined;
+    const record = parsed as { name?: unknown; pi?: unknown; private?: unknown };
+    const name = typeof record.name === "string" && record.name.trim() ? record.name.trim() : undefined;
+    if (!name) return undefined;
+    return {
+      name,
+      hasPiField: record.pi !== undefined && record.pi !== null && typeof record.pi === "object",
+      isPrivate: record.private === true,
+    };
   } catch {
     return undefined;
   }

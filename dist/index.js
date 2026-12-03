@@ -8428,26 +8428,37 @@ function findPackage(directory) {
   if (packageNameCache.has(directory)) return packageNameCache.get(directory);
   const home = canonicalPath(homedir());
   let current = directory;
+  let nearest;
   let found;
   for (let depth = 0; depth < PACKAGE_LOOKUP_DEPTH; depth += 1) {
     if (basename4(current) === "node_modules" || normalizeCase(current) === home) break;
-    const name = readPackageName(current);
-    if (name) {
-      found = { name, directory: current };
-      break;
+    const manifest = readPackageManifest(current);
+    if (manifest) {
+      if (!nearest) nearest = { name: manifest.name, directory: current };
+      if (manifest.hasPiField || !manifest.isPrivate) {
+        found = { name: manifest.name, directory: current };
+        break;
+      }
     }
     const parent = dirname2(current);
     if (parent === current) break;
     current = parent;
   }
-  packageNameCache.set(directory, found);
-  return found;
+  const result = found ?? nearest;
+  packageNameCache.set(directory, result);
+  return result;
 }
-function readPackageName(directory) {
+function readPackageManifest(directory) {
   try {
     const parsed = JSON.parse(readFileSync2(join4(directory, "package.json"), "utf8"));
-    const name = parsed.name;
-    return typeof name === "string" && name.trim() ? name.trim() : void 0;
+    const record = parsed;
+    const name = typeof record.name === "string" && record.name.trim() ? record.name.trim() : void 0;
+    if (!name) return void 0;
+    return {
+      name,
+      hasPiField: record.pi !== void 0 && record.pi !== null && typeof record.pi === "object",
+      isPrivate: record.private === true
+    };
   } catch {
     return void 0;
   }

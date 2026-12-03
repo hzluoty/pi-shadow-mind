@@ -67,6 +67,22 @@ describe("createExtensionExcluder", () => {
     expect(createExtensionExcluder(["pi-atrium"])(atriumAdapter)).toBe(true);
   });
 
+  it("prefers an enclosing Pi package manifest over a private helper subpackage", () => {
+    const pkgDir = join(root, `${GIT}/ponytail`);
+    mkdirSync(join(pkgDir, "pi-extension"), { recursive: true });
+    writeFileSync(
+      join(pkgDir, "package.json"),
+      JSON.stringify({ name: "@dietrichgebert/ponytail", pi: { extensions: ["./pi-extension/index.js"] } }),
+    );
+    writeFileSync(
+      join(pkgDir, "pi-extension", "package.json"),
+      JSON.stringify({ name: "ponytail-pi-extension-dev", private: true, type: "module" }),
+    );
+    const entry = extensionFile(`${GIT}/ponytail/pi-extension/index.js`);
+    expect(createExtensionExcluder(["@dietrichgebert/ponytail"])(entry)).toBe(true);
+    expect(createExtensionExcluder(["ponytail"])(entry)).toBe(true);
+  });
+
   it("matches an absolute path to the entry file or to the package directory", () => {
     expect(createExtensionExcluder([archiver])(archiver)).toBe(true);
     expect(createExtensionExcluder([atriumDirectory])(atriumAdapter)).toBe(true);
