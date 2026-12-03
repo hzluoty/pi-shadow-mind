@@ -122,7 +122,7 @@ export class StatusPresenter {
           : "";
         return `${new Date(event.at).toLocaleTimeString("en-GB", { hour12: false })} ${event.kind}${detail}`;
       }),
-      "Shortcut: Alt+S toggle · Commands: /shadow toggle | pause | resume | status | hide | reports",
+      "Shortcut: F6 toggle · Commands: /shadow toggle | pause | resume | status | hide | reports",
     ];
   }
 

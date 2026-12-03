@@ -16,7 +16,7 @@ interface RuntimeInternals {
 }
 
 describe("Shadow Mind shortcuts", () => {
-  it.each(["f6", "alt+s"])("%s pauses and resumes the session", async (key) => {
+  it("f6 pauses and resumes the session", async () => {
     const shortcuts = new Map<string, Shortcut>();
     const runtime = new ShadowMindRuntime({
       registerCommand: vi.fn(),
@@ -34,8 +34,8 @@ describe("Shadow Mind shortcuts", () => {
     const ctx = { ui: { notify } } as unknown as ExtensionContext;
     internals.registerUi();
 
-    expect([...shortcuts.keys()]).toEqual(["f6", "alt+s"]);
-    const shortcut = shortcuts.get(key)!;
+    expect([...shortcuts.keys()]).toEqual(["f6"]);
+    const shortcut = shortcuts.get("f6")!;
     expect(internals.paused).toBe(false);
 
     await shortcut.handler(ctx);

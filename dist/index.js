@@ -8893,7 +8893,7 @@ var StatusPresenter = class {
         const detail = failed ? ` ${event.data?.error ?? event.data?.reason}` : "";
         return `${new Date(event.at).toLocaleTimeString("en-GB", { hour12: false })} ${event.kind}${detail}`;
       }),
-      "Shortcut: Alt+S toggle \xB7 Commands: /shadow toggle | pause | resume | status | hide | reports"
+      "Shortcut: F6 toggle \xB7 Commands: /shadow toggle | pause | resume | status | hide | reports"
     ];
   }
   allDiagnostics(usageError) {
@@ -9502,15 +9502,13 @@ var ShadowMindRuntime = class {
         this.updateStatus(ctx);
       }
     });
-    for (const shortcut of ["f6", "alt+s"]) {
-      this.pi.registerShortcut(shortcut, {
-        description: "Pause or resume Shadow Mind",
-        handler: (ctx) => {
-          this.latestContext = ctx;
-          this.setPaused(!this.paused, ctx);
-        }
-      });
-    }
+    this.pi.registerShortcut("f6", {
+      description: "Pause or resume Shadow Mind",
+      handler: (ctx) => {
+        this.latestContext = ctx;
+        this.setPaused(!this.paused, ctx);
+      }
+    });
     this.pi.registerMessageRenderer(
       "shadow-report",
       (message, _options, theme) => {

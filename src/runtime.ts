@@ -283,15 +283,13 @@ export class ShadowMindRuntime {
       },
     });
 
-    for (const shortcut of ["f6", "alt+s"] as const) {
-      this.pi.registerShortcut(shortcut, {
-        description: "Pause or resume Shadow Mind",
-        handler: (ctx) => {
-          this.latestContext = ctx;
-          this.setPaused(!this.paused, ctx);
-        },
-      });
-    }
+    this.pi.registerShortcut("f6", {
+      description: "Pause or resume Shadow Mind",
+      handler: (ctx) => {
+        this.latestContext = ctx;
+        this.setPaused(!this.paused, ctx);
+      },
+    });
 
     this.pi.registerMessageRenderer(
       "shadow-report",

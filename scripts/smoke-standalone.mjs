@@ -54,7 +54,8 @@ try {
   const missingTools = expectedTools.filter((name) => !extension.tools.has(name));
   if (missingTools.length) throw new Error(`Missing management tools: ${missingTools.join(", ")}`);
   if (!extension.commands.has("shadow")) throw new Error("Missing /shadow command");
-  if (!extension.shortcuts.has("alt+s")) throw new Error("Missing Alt+S shortcut");
+  if (!extension.shortcuts.has("f6")) throw new Error("Missing F6 shortcut");
+  if (extension.shortcuts.has("alt+s")) throw new Error("Unexpected Alt+S shortcut");
 
   console.log(JSON.stringify({
     loaded: extension.resolvedPath,
